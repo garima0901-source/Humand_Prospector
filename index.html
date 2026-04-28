@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Humand SMB Prospector — HISPAM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#08090d;--bg2:#0f1118;--bg3:#15181f;
+  --border:#1e2330;--border2:#2a3045;
+  --accent:#2563ff;--accent2:#00e5b0;
+  --text:#e8ecf5;--text2:#8892a8;--text3:#4a5168;
+}
+html,body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;font-size:14px}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+@keyframes shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+
+#header{position:sticky;top:0;z-index:100;height:52px;background:rgba(8,9,13,.95);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+.logo{font-family:'Syne',sans-serif;font-weight:800;font-size:15px;letter-spacing:.04em}
+.logo span{color:var(--accent)}
+.badge{font-family:'DM Mono',monospace;font-size:10px;padding:3px 8px;border:1px solid var(--accent);color:var(--accent);border-radius:2px;letter-spacing:.08em;margin-left:12px}
+.live{display:flex;align-items:center;gap:6px;font-family:'DM Mono',monospace;font-size:11px;color:var(--accent2)}
+.live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent2);animation:pulse 1.8s infinite}
+
+#main{display:grid;grid-template-columns:268px 1fr;min-height:calc(100vh - 52px)}
+@media(max-width:960px){#main{grid-template-columns:1fr}.charts-row{grid-template-columns:1fr}.stat-grid{grid-template-columns:repeat(4,1fr)}#sidebar{border-right:none;border-bottom:1px solid var(--border)}}
+@media(max-width:900px){
+  #main{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  #sidebar{border-right:none;border-bottom:1px solid var(--border);flex-direction:row;flex-wrap:wrap;gap:12px;padding:14px 16px}
+  #sidebar > div{min-width:140px}
+  .stat-grid{grid-template-columns:repeat(4,1fr)}
+  #refresh-btn{width:auto;padding:8px 16px}
+  .charts-row{grid-template-columns:1fr}
+  #content{min-height:0}
+}
+#sidebar{background:var(--bg2);border-right:1px solid var(--border);padding:20px 16px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.slabel{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.12em;color:var(--text3);text-transform:uppercase;margin-bottom:8px}
+.filter-group{display:flex;flex-direction:column;gap:5px}
+.fchip{display:flex;align-items:center;justify-content:space-between;padding:7px 11px;border-radius:4px;border:1px solid var(--border);color:var(--text2);background:transparent;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:13px;transition:all .15s;text-align:left;width:100%}
+.fchip:hover{border-color:var(--border2);color:var(--text)}
+.fchip.on{border-color:var(--accent);color:var(--text);background:rgba(37,99,255,.08)}
+.fchip .ct{font-family:'DM Mono',monospace;font-size:10px;color:var(--text3)}
+.fchip.on .ct{color:var(--accent)}
+.indchips{display:flex;flex-wrap:wrap;gap:5px}
+.ichip{padding:5px 9px;border-radius:3px;border:1px solid var(--border);color:var(--text2);background:transparent;cursor:pointer;font-size:12px;font-family:'DM Sans',sans-serif;transition:all .15s}
+.ichip:hover{border-color:var(--border2);color:var(--text)}
+.ichip.on{border-color:var(--accent2);color:var(--accent2);background:rgba(0,229,176,.07)}
+.score-range{display:flex;flex-direction:column;gap:6px}
+input[type=range]{-webkit-appearance:none;width:100%;height:3px;background:var(--border2);border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer}
+.range-labels{display:flex;justify-content:space-between;font-family:'DM Mono',monospace;font-size:10px;color:var(--text3)}
+#min-label{color:var(--text)}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.scard{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:9px 11px}
+.scard-v{font-family:'Syne',sans-serif;font-weight:700;font-size:22px}
+.scard-k{font-family:'DM Mono',monospace;font-size:10px;color:var(--text3);margin-top:2px}
+#refresh-btn{width:100%;padding:10px;border-radius:4px;background:var(--accent);color:#fff;border:none;cursor:pointer;font-family:'Syne',sans-serif;font-weight:700;font-size:13px;letter-spacing:.06em;transition:all .15s}
+#refresh-btn:hover{background:#1d4fd8}
+#refresh-btn:active{transform:scale(.98)}
+
+#content{padding:22px 24px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.charts-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.chart-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px 16px;height:180px;display:flex;flex-direction:column;overflow:hidden}
+.chart-title{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.1em;color:var(--text3);text-transform:uppercase;margin-bottom:12px}
+
+.table-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;overflow:hidden}#table-wrap{overflow-x:auto}
+#table-wrap{overflow-x:auto}
+.table-header{padding:13px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.table-title{font-family:'Syne',sans-serif;font-weight:700;font-size:14px}
+.table-meta{font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)}
+table{width:100%;border-collapse:collapse}
+thead th{padding:9px 14px;text-align:left;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.09em;color:var(--text3);text-transform:uppercase;border-bottom:1px solid var(--border);background:var(--bg3);white-space:nowrap}
+tbody tr{border-bottom:1px solid var(--border);cursor:pointer;transition:background .1s}
+tbody tr:hover{background:rgba(37,99,255,.04)}
+tbody tr.sel{background:rgba(37,99,255,.09)}
+tbody tr:last-child{border-bottom:none}
+td{padding:11px 14px;color:var(--text2);vertical-align:middle;font-size:13px}
+.co-name{color:var(--text);font-weight:500;font-size:13px}
+.co-sub{font-size:11px;color:var(--text3);margin-top:2px}
+.tag{display:inline-block;padding:2px 7px;border-radius:2px;font-family:'DM Mono',monospace;font-size:10px}
+.tc{background:rgba(37,99,255,.12);color:#7aa3ff;border:1px solid rgba(37,99,255,.2)}
+.ti{background:rgba(0,229,176,.08);color:var(--accent2);border:1px solid rgba(0,229,176,.15)}
+.th{background:rgba(255,79,79,.1);color:#ff7a7a;border:1px solid rgba(255,79,79,.2)}
+.tw{background:rgba(255,192,0,.1);color:#ffc940;border:1px solid rgba(255,192,0,.2)}
+.sbar-wrap{display:flex;align-items:center;gap:7px}
+.sbar-bg{flex:1;height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.sbar-fill{height:100%;border-radius:2px}
+.sbar-n{font-family:'DM Mono',monospace;font-size:12px;min-width:26px;text-align:right}
+
+.email-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.email-hdr{padding:12px 18px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.etitle{font-family:'Syne',sans-serif;font-weight:700;font-size:13px}
+.etarget{font-family:'DM Mono',monospace;font-size:11px;color:var(--accent2);margin-left:10px}
+#regen-btn{padding:6px 13px;border-radius:3px;background:transparent;border:1px solid var(--accent);color:var(--accent);cursor:pointer;font-family:'Syne',sans-serif;font-weight:600;font-size:12px;transition:all .15s;display:none}
+#regen-btn:hover{background:rgba(37,99,255,.1)}
+.email-body-wrap{padding:18px 22px}
+.efield{margin-bottom:12px}
+.eflabel{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.1em;color:var(--text3);text-transform:uppercase;margin-bottom:3px}
+.efval{font-size:13px;color:var(--text2);line-height:1.6}
+.efval.subj{color:var(--text);font-weight:500;font-size:14px}
+#email-text{font-size:13px;color:var(--text2);line-height:1.8;white-space:pre-wrap;border-top:1px solid var(--border);padding-top:13px;margin-top:4px}
+.cursor{display:none;width:2px;height:14px;background:var(--accent);margin-left:1px;vertical-align:middle;animation:blink .7s infinite;display:inline-block}
+#copy-btn{margin-top:14px;padding:7px 14px;border-radius:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text2);cursor:pointer;font-size:12px;font-family:'DM Mono',monospace;transition:all .15s;display:none}
+#copy-btn:hover{border-color:var(--border2);color:var(--text)}
+.empty-state{padding:44px 22px;text-align:center;font-family:'DM Mono',monospace;font-size:12px;color:var(--text3)}
+
+.shimrow{height:44px;background:linear-gradient(90deg,var(--bg3) 25%,var(--border) 50%,var(--bg3) 75%);background-size:400px 100%;animation:shimmer 1.4s infinite linear;border-bottom:1px solid var(--border)}
+#no-results{padding:28px;text-align:center;font-family:'DM Mono',monospace;font-size:12px;color:var(--text3);display:none}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div style="display:flex;align-items:center">
+    <span class="logo">HUMAND <span>PROSPECTOR</span></span>
+    <span class="badge">HISPAM · SMB</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:16px">
+    <span class="live">DATOS ACTUALIZADOS</span>
+    <span id="today-date" style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)"></span>
+  </div>
+</div>
+
+<div id="main">
+  <aside id="sidebar">
+    <div>
+      <div class="slabel">País</div>
+      <div class="filter-group" id="country-filters"></div>
+    </div>
+    <div>
+      <div class="slabel">Industria</div>
+      <div class="indchips" id="industry-filters"></div>
+    </div>
+    <div>
+      <div class="slabel">Score mínimo de fit</div>
+      <div class="score-range">
+        <input type="range" min="0" max="90" step="5" value="0" id="score-range"/>
+        <div class="range-labels"><span>0</span><span id="min-label">0+</span><span>90</span></div>
+      </div>
+    </div>
+    <div class="stat-grid">
+      <div class="scard"><div class="scard-v" id="s-hot" style="color:var(--accent2)">—</div><div class="scard-k">HOT</div></div>
+      <div class="scard"><div class="scard-v" id="s-warm" style="color:#ffc940">—</div><div class="scard-k">WARM</div></div>
+      <div class="scard"><div class="scard-v" id="s-total">—</div><div class="scard-k">TOTAL</div></div>
+      <div class="scard"><div class="scard-v" id="s-fl">—</div><div class="scard-k">FRONTLINE</div></div>
+    </div>
+    <button id="refresh-btn">⟳ REFRESCAR DATOS</button>
+  </aside>
+
+  <main id="content">
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-title">Prospectos por País</div>
+        <div style="flex:1;position:relative"><canvas id="chart-country"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Score Promedio por País</div>
+        <div style="flex:1;position:relative"><canvas id="chart-score"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Mix por Industria</div>
+        <div style="flex:1;position:relative;overflow:hidden"><canvas id="chart-industry"></canvas></div>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="table-header">
+        <span class="table-title">Prospectos Calificados</span>
+        <span class="table-meta" id="table-meta"></span>
+      </div>
+      <div id="shimmer-wrap"></div>
+      <table id="main-table">
+        <thead>
+          <tr>
+            <th>Empresa</th>
+            <th>País</th>
+            <th>Industria</th>
+            <th>Empleados</th>
+            <th>% Frontline</th>
+            <th style="min-width:160px">Fit Score</th>
+            <th>Señal</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+      <div id="no-results">No hay prospectos con estos filtros</div>
+    </div>
+
+    <div class="email-card">
+      <div class="email-hdr">
+        <div style="display:flex;align-items:center">
+          <span class="etitle">OUTREACH EN ESPAÑOL</span>
+          <span class="etarget" id="email-target"></span>
+        </div>
+        <button id="regen-btn">↺ REGENERAR</button>
+      </div>
+      <div class="email-body-wrap" id="email-body-wrap">
+        <div class="empty-state">Selecciona un prospecto de la tabla para generar el correo de outreach</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+var PROSPECTS=[
+  {id:1,company:"Grupo Bimbo SMB",country:"México",industry:"Manufactura",employees:320,frontline:82,digital:38,pain:"comunicación interna fragmentada, sin canal digital para operarios",contact:"Ricardo Morales",title:"Director de RRHH"},
+  {id:2,company:"Chedraui Regional",country:"México",industry:"Retail",employees:210,frontline:90,digital:28,pain:"alta rotación en tienda, onboarding en papel que tarda 3 semanas",contact:"Fernanda López",title:"Gerente de Personas"},
+  {id:3,company:"TiendaNube Ops",country:"México",industry:"Logística",employees:145,frontline:75,digital:52,pain:"equipos de reparto sin acceso a actualizaciones de política",contact:"Diego Ramírez",title:"VP Operaciones"},
+  {id:4,company:"Hospital Ángeles MX",country:"México",industry:"Salud",employees:480,frontline:71,digital:33,pain:"enfermeras y técnicos sin acceso a comunicados internos",contact:"Sofía Hernández",title:"CHRO"},
+  {id:5,company:"Desarrollos ICA",country:"México",industry:"Construcción",employees:390,frontline:88,digital:22,pain:"sin plataforma unificada para 12 obras simultáneas",contact:"Andrés Vega",title:"Dir. Capital Humano"},
+  {id:6,company:"Alsea Franquicias",country:"México",industry:"Hospitalidad",employees:260,frontline:93,digital:31,pain:"turnos y nómina gestionados por WhatsApp",contact:"Carla Mendoza",title:"Gerente RRHH"},
+  {id:7,company:"Éxito Supermercados",country:"Colombia",industry:"Retail",employees:340,frontline:87,digital:29,pain:"falta de canal digital para empleados de piso de ventas",contact:"Juliana Reyes",title:"Directora RRHH"},
+  {id:8,company:"Coltabaco Ops",country:"Colombia",industry:"Manufactura",employees:290,frontline:79,digital:35,pain:"boletines internos llegan tarde o incompletos a planta",contact:"Mauricio Gómez",title:"Jefe de Personas"},
+  {id:9,company:"Servientrega SMB",country:"Colombia",industry:"Logística",employees:180,frontline:84,digital:44,pain:"mensajeros sin app corporativa, coordinación por llamadas",contact:"Valentina Cruz",title:"Coordinadora RRHH"},
+  {id:10,company:"Clínica del Country",country:"Colombia",industry:"Salud",employees:420,frontline:68,digital:40,pain:"médicos y enfermeras pierden tiempo en trámites manuales",contact:"Carlos Jiménez",title:"Director General"},
+  {id:11,company:"Constructora Bolívar",country:"Colombia",industry:"Construcción",employees:310,frontline:91,digital:20,pain:"obras dispersas sin sistema centralizado de RRHH",contact:"Alejandro Torres",title:"VP Talento"},
+  {id:12,company:"Arcor Distribución",country:"Argentina",industry:"Manufactura",employees:370,frontline:80,digital:36,pain:"múltiples plantas sin cultura ni comunicación homogénea",contact:"Martina Rodríguez",title:"HRBP Senior"},
+  {id:13,company:"Farmacity Tiendas",country:"Argentina",industry:"Retail",employees:195,frontline:88,digital:32,pain:"rotación alta, empleados sin portal propio",contact:"Lucas Pereyra",title:"Gerente Personas"},
+  {id:14,company:"Pedidos Ya Ops ARG",country:"Argentina",industry:"Logística",employees:220,frontline:95,digital:55,pain:"repartidores sin integración al ecosistema de HR",contact:"Agustina Suárez",title:"People Lead"},
+  {id:15,company:"Sanatorio Güemes",country:"Argentina",industry:"Salud",employees:510,frontline:72,digital:38,pain:"gestión de guardias y licencias en planillas Excel",contact:"Pablo Méndez",title:"Director RRHH"},
+  {id:16,company:"Hoteles NH ARG",country:"Argentina",industry:"Hospitalidad",employees:175,frontline:90,digital:42,pain:"personal sin acceso digital a beneficios corporativos",contact:"Florencia Álvarez",title:"Directora de Cultura"},
+  {id:17,company:"Falabella Retail CL",country:"Chile",industry:"Retail",employees:285,frontline:83,digital:47,pain:"vendedores dependen de supervisores para info de RRHH",contact:"Sebastián Castro",title:"CHRO"},
+  {id:18,company:"CMPC Forestal",country:"Chile",industry:"Manufactura",employees:440,frontline:77,digital:28,pain:"operarios forestales sin conectividad a sistemas corporativos",contact:"Daniela Muñoz",title:"Gerente Capital Humano"},
+  {id:19,company:"Transbank Ops",country:"Chile",industry:"Logística",employees:160,frontline:65,digital:58,pain:"onboarding digital incompleto para técnicos en campo",contact:"Francisco Rojas",title:"Jefe RRHH"},
+  {id:20,company:"Clínica Las Condes",country:"Chile",industry:"Salud",employees:395,frontline:70,digital:45,pain:"comunicación entre turnos de enfermería ineficiente",contact:"Isabel Vidal",title:"Subdirectora RRHH"},
+  {id:21,company:"Saga Falabella PE",country:"Perú",industry:"Retail",employees:240,frontline:86,digital:34,pain:"alta rotación estacional sin sistema de reconocimiento",contact:"Carmen Vargas",title:"Gerente de Personas"},
+  {id:22,company:"Gloria S.A. Ops",country:"Perú",industry:"Manufactura",employees:320,frontline:81,digital:30,pain:"plantas con comunicación interna deficiente",contact:"Jorge Quispe",title:"Director RRHH"},
+  {id:23,company:"Ransa Logística",country:"Perú",industry:"Logística",employees:190,frontline:87,digital:41,pain:"conductores sin portal de beneficios",contact:"Rosa Condori",title:"VP Personas"},
+  {id:24,company:"Clínica Ricardo Palma",country:"Perú",industry:"Salud",employees:360,frontline:73,digital:37,pain:"convocatorias internas llegan tarde al personal",contact:"Manuel Torres",title:"CHRO"},
+  {id:25,company:"Madero Burger Ops",country:"Brasil",industry:"Hospitalidad",employees:215,frontline:92,digital:38,pain:"equipe de salão sem acesso digital a escalas",contact:"Ana Lima",title:"Diretora RH"},
+  {id:26,company:"Riachuelo Lojas",country:"Brasil",industry:"Retail",employees:380,frontline:89,digital:29,pain:"vendedores sem app corporativa",contact:"Bruno Santos",title:"VP Gente & Gestão"},
+  {id:27,company:"Gerdau Minas",country:"Brasil",industry:"Manufactura",employees:490,frontline:76,digital:32,pain:"comunicação fragmentada em múltiplas usinas",contact:"Leticia Oliveira",title:"CHRO"},
+  {id:28,company:"Localfrio Logística",country:"Brasil",industry:"Logística",employees:165,frontline:83,digital:46,pain:"motoristas sem comunicação integrada",contact:"Rafael Costa",title:"Dir. Recursos Humanos"}
+];
+
+var COUNTRIES=["México","Colombia","Argentina","Chile","Perú","Brasil"];
+var INDUSTRIES=["Retail","Manufactura","Logística","Salud","Construcción","Hospitalidad"];
+var PIE_COLORS=["#2563ff","#00e5b0","#ffc940","#ff4f4f","#a78bfa","#fb923c"];
+
+function calcScore(p){
+  return Math.min(99,Math.round(p.frontline*0.40+Math.min(p.employees/5,20)+(100-p.digital)*0.30));
+}
+function scoreColor(s){return s>=80?"#00e5b0":s>=65?"#ffc940":"#ff7a7a"}
+function heatLabel(s){return s>=80?"🔥 HOT":s>=65?"◑ WARM":""}
+function heatClass(s){return s>=80?"th":s>=65?"tw":""}
+
+var DATA=PROSPECTS.map(function(p){return Object.assign({},p,{score:calcScore(p)})}).sort(function(a,b){return b.score-a.score});
+
+var activeCountries={};
+var activeIndustries={};
+var minScore=0;
+var selectedId=null;
+var typeTimer=null;
+var chartC,chartS,chartI;
+
+document.getElementById("today-date").textContent=new Date().toLocaleDateString("es-MX",{day:"2-digit",month:"short",year:"numeric"});
+
+function buildCountryFilters(){
+  var wrap=document.getElementById("country-filters");
+  wrap.innerHTML="";
+  COUNTRIES.forEach(function(c){
+    var cnt=DATA.filter(function(p){return p.country===c}).length;
+    var btn=document.createElement("button");
+    btn.className="fchip"+(activeCountries[c]?" on":"");
+    btn.innerHTML=c+"<span class='ct'>"+cnt+"</span>";
+    btn.onclick=function(){
+      activeCountries[c]=!activeCountries[c];
+      btn.classList.toggle("on",!!activeCountries[c]);
+      render();
+    };
+    wrap.appendChild(btn);
+  });
+}
+
+function buildIndustryFilters(){
+  var wrap=document.getElementById("industry-filters");
+  wrap.innerHTML="";
+  INDUSTRIES.forEach(function(i){
+    var btn=document.createElement("button");
+    btn.className="ichip"+(activeIndustries[i]?" on":"");
+    btn.textContent=i;
+    btn.onclick=function(){
+      activeIndustries[i]=!activeIndustries[i];
+      btn.classList.toggle("on",!!activeIndustries[i]);
+      render();
+    };
+    wrap.appendChild(btn);
+  });
+}
+
+document.getElementById("score-range").oninput=function(){
+  minScore=+this.value;
+  document.getElementById("min-label").textContent=minScore+"+";
+  render();
+};
+
+function anyActive(obj){var k=Object.keys(obj);for(var i=0;i<k.length;i++){if(obj[k[i]])return true;}return false;}
+function getFiltered(){
+  return DATA.filter(function(p){
+    if(anyActive(activeCountries)&&!activeCountries[p.country])return false;
+    if(anyActive(activeIndustries)&&!activeIndustries[p.industry])return false;
+    if(p.score<minScore)return false;
+    return true;
+  });
+}
+
+function initCharts(){
+  var topt={backgroundColor:"#0f1118",borderColor:"#1e2330",borderWidth:1,titleColor:"#e8ecf5",bodyColor:"#8892a8",titleFont:{family:"DM Mono",size:11},bodyFont:{family:"DM Mono",size:11},padding:8};
+  var xax={grid:{display:false},ticks:{color:"#4a5168",font:{family:"DM Mono",size:9}}};
+
+  var cLabels=COUNTRIES.map(function(c){return c.slice(0,3).toUpperCase()});
+  var cVals=COUNTRIES.map(function(c){return DATA.filter(function(p){return p.country===c}).length});
+  var sVals=COUNTRIES.map(function(c){
+    var ps=DATA.filter(function(p){return p.country===c});
+    return ps.length?Math.round(ps.reduce(function(s,p){return s+p.score},0)/ps.length):0;
+  });
+  var iVals=INDUSTRIES.map(function(i){return DATA.filter(function(p){return p.industry===i}).length});
+
+  if(chartC)chartC.destroy();
+  if(chartS)chartS.destroy();
+  if(chartI)chartI.destroy();
+
+  var ttBase={backgroundColor:"#0f1118",borderColor:"#1e2330",borderWidth:1,titleColor:"#e8ecf5",bodyColor:"#8892a8",titleFont:{family:"DM Mono",size:11},bodyFont:{family:"DM Mono",size:11},padding:8,displayColors:false};
+  var ttC={backgroundColor:ttBase.backgroundColor,borderColor:ttBase.borderColor,borderWidth:ttBase.borderWidth,titleColor:ttBase.titleColor,bodyColor:ttBase.bodyColor,titleFont:ttBase.titleFont,bodyFont:ttBase.bodyFont,padding:ttBase.padding,displayColors:false,callbacks:{label:function(c){return " "+c.raw+" prospectos"}}};
+  var ttS={backgroundColor:ttBase.backgroundColor,borderColor:ttBase.borderColor,borderWidth:ttBase.borderWidth,titleColor:ttBase.titleColor,bodyColor:ttBase.bodyColor,titleFont:ttBase.titleFont,bodyFont:ttBase.bodyFont,padding:ttBase.padding,displayColors:false,callbacks:{label:function(c){return " Score: "+c.raw}}};
+  var ttI={backgroundColor:ttBase.backgroundColor,borderColor:ttBase.borderColor,borderWidth:ttBase.borderWidth,titleColor:ttBase.titleColor,bodyColor:ttBase.bodyColor,titleFont:ttBase.titleFont,bodyFont:ttBase.bodyFont,padding:ttBase.padding};
+
+  chartC=new Chart(document.getElementById("chart-country"),{type:"bar",data:{labels:cLabels,datasets:[{data:cVals,backgroundColor:"#2563ff",borderRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:ttC},scales:{x:xax,y:{display:false}}}});
+
+  chartS=new Chart(document.getElementById("chart-score"),{type:"bar",data:{labels:cLabels,datasets:[{data:sVals,backgroundColor:sVals.map(scoreColor),borderRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:ttS},scales:{x:xax,y:{display:false,max:100}}}});
+
+  chartI=new Chart(document.getElementById("chart-industry"),{type:"doughnut",data:{labels:INDUSTRIES,datasets:[{data:iVals,backgroundColor:PIE_COLORS,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,cutout:"55%",plugins:{legend:{display:false},tooltip:ttI}}});
+}
+
+function renderTable(rows){
+  var tbody=document.getElementById("table-body");
+  var noRes=document.getElementById("no-results");
+  var tbl=document.getElementById("main-table");
+  tbody.innerHTML="";
+  if(!rows.length){noRes.style.display="block";tbl.style.display="none";return;}
+  noRes.style.display="none";tbl.style.display="table";
+  rows.forEach(function(p,i){
+    var tr=document.createElement("tr");
+    tr.dataset.id=p.id;
+    if(p.id===selectedId)tr.classList.add("sel");
+    var c=scoreColor(p.score);
+    var hl=heatLabel(p.score);
+    var hc=heatClass(p.score);
+    var heatHtml=hc?("<span class='tag "+hc+"'>"+hl+"</span>"):"<span style='font-family:DM Mono,monospace;font-size:10px;color:var(--text3)'>— COLD</span>";
+    var flColor=p.frontline>85?"var(--accent2)":"var(--text2)";
+    tr.innerHTML="<td><div class='co-name'>"+p.company+"</div><div class='co-sub'>"+p.contact+" · "+p.title+"</div></td><td><span class='tag tc'>"+p.country+"</span></td><td><span class='tag ti'>"+p.industry+"</span></td><td><span style='font-family:DM Mono,monospace;font-size:12px'>"+p.employees.toLocaleString()+"</span></td><td><span style='font-family:DM Mono,monospace;font-size:12px;color:"+flColor+"'>"+p.frontline+"%</span></td><td><div class='sbar-wrap'><div class='sbar-bg'><div class='sbar-fill' style='width:"+p.score+"%;background:"+c+"'></div></div><span class='sbar-n' style='color:"+c+"'>"+p.score+"</span></div></td><td>"+heatHtml+"</td>";
+    tr.onclick=function(){selectProspect(p)};
+    tbody.appendChild(tr);
+  });
+}
+
+function updateStats(rows){
+  document.getElementById("s-hot").textContent=rows.filter(function(p){return p.score>=80}).length;
+  document.getElementById("s-warm").textContent=rows.filter(function(p){return p.score>=65&&p.score<80}).length;
+  document.getElementById("s-total").textContent=rows.length;
+  var avg=rows.length?Math.round(rows.reduce(function(s,p){return s+p.frontline},0)/rows.length):0;
+  document.getElementById("s-fl").textContent=avg+"%";
+  document.getElementById("table-meta").textContent=rows.length+" empresas · clic para outreach";
+}
+
+function render(){
+  var rows=getFiltered();
+  renderTable(rows);
+  updateStats(rows);
+}
+
+function buildEmailContent(p){
+  var n=Math.round(p.employees*p.frontline/100);
+  var opts=[
+    {subject:p.company+": digitalizar a sus "+n+" colaboradores de primera línea",
+     body:"Hola "+p.contact+",\n\nLe escribo porque identificamos que "+p.company+" cuenta con un equipo de primera línea significativo — aproximadamente el "+p.frontline+"% de su plantilla — que probablemente gestiona comunicación interna, beneficios y RRHH de forma manual o fragmentada.\n\nEn Humand trabajamos con empresas de "+p.industry.toLowerCase()+" en "+p.country+" para centralizar toda la operación de personas en una sola app móvil. Clientes similares han reducido su rotación en un 30% y cortado el tiempo de onboarding a la mitad en los primeros 90 días.\n\nEntendemos que el reto de "+p.pain+" es un problema frecuente en su sector. Es exactamente lo que resolvemos.\n\n¿Tendría 20 minutos esta semana para mostrarle cómo otras empresas del sector lo están resolviendo?\n\nQuedo a su disposición.\n\n[Tu nombre]\nBusiness Development Representative | Humand"},
+    {subject:"Una pregunta sobre el equipo operativo de "+p.company,
+     body:"Hola "+p.contact+",\n\nVi que "+p.company+" tiene una operación relevante en "+p.country+" con equipos en "+p.industry.toLowerCase()+" donde la mayoría del personal trabaja en campo, planta o piso de ventas — sin acceso a computadoras.\n\nTrabajo en Humand. Ayudamos a empresas como la suya a conectar digitalmente a esos colaboradores: comunicación interna, nómina, capacitación y beneficios desde el celular.\n\nSabemos que "+p.pain+" es un reto costoso en términos de rotación y productividad.\n\n¿Puedo enviarle un caso de uso de 2 minutos de una empresa similar en la región?\n\nGracias,\n[Tu nombre]\nHumand | humand.co"}
+  ];
+  return opts[p.score%2];
+}
+
+function selectProspect(p){
+  selectedId=p.id;
+  document.querySelectorAll("#table-body tr").forEach(function(tr){
+    tr.classList.toggle("sel",+tr.dataset.id===p.id);
+  });
+  var email=buildEmailContent(p);
+  document.getElementById("email-target").textContent="→ "+p.contact+", "+p.title;
+  var rb=document.getElementById("regen-btn");
+  rb.style.display="block";
+
+  var wrap=document.getElementById("email-body-wrap");
+  wrap.innerHTML='<div class="efield"><div class="eflabel">Para</div><div class="efval">'+p.contact+' · '+p.company+'</div></div><div class="efield"><div class="eflabel">Asunto</div><div class="efval subj">'+email.subject+'</div></div><div id="email-text" style="font-size:13px;color:var(--text2);line-height:1.8;white-space:pre-wrap;border-top:1px solid var(--border);padding-top:13px;margin-top:4px"></div><button id="copy-btn" style="margin-top:14px;padding:7px 14px;border-radius:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text2);cursor:pointer;font-size:12px;font-family:DM Mono,monospace;display:none">⎘ Copiar correo</button>';
+
+  var el=document.getElementById("email-text");
+  var copyBtn=document.getElementById("copy-btn");
+  var full=email.body;
+  clearInterval(typeTimer);
+  var i=0;
+  typeTimer=setInterval(function(){
+    i++;
+    el.textContent=full.slice(0,i);
+    if(i>=full.length){
+      clearInterval(typeTimer);
+      copyBtn.style.display="inline-block";
+      copyBtn.onclick=function(){
+        var txt="Asunto: "+email.subject+"\n\n"+full;
+        navigator.clipboard.writeText(txt).catch(function(){});
+        copyBtn.textContent="✓ Copiado";
+        setTimeout(function(){copyBtn.textContent="⎘ Copiar correo"},1800);
+      };
+    }
+  },8);
+}
+
+document.getElementById("regen-btn").onclick=function(){
+  if(!selectedId)return;
+  var p=DATA.find(function(d){return d.id===selectedId});
+  if(p)selectProspect(p);
+};
+
+document.getElementById("refresh-btn").onclick=function(){
+  var btn=this;
+  btn.textContent="⟳ Actualizando...";
+  btn.style.opacity=".6";
+  btn.style.cursor="wait";
+  selectedId=null;
+  document.getElementById("email-target").textContent="";
+  document.getElementById("regen-btn").style.display="none";
+  document.getElementById("email-body-wrap").innerHTML='<div class="empty-state">Selecciona un prospecto de la tabla para generar el correo de outreach</div>';
+  var sw=document.getElementById("shimmer-wrap");
+  var tbl=document.getElementById("main-table");
+  tbl.style.display="none";
+  sw.innerHTML="";
+  for(var i=0;i<5;i++){var d=document.createElement("div");d.className="shimrow";sw.appendChild(d);}
+  setTimeout(function(){
+    sw.innerHTML="";
+    tbl.style.display="table";
+    btn.textContent="⟳ REFRESCAR DATOS";
+    btn.style.opacity="1";
+    btn.style.cursor="pointer";
+    render();
+  },950);
+};
+
+window.addEventListener('load', function(){
+  buildCountryFilters();
+  buildIndustryFilters();
+  initCharts();
+  render();
+});
+</script>
+</body>
+</html>
